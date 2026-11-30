@@ -62,7 +62,7 @@ def split_names(name: str) -> list:
     n = (name or "").strip()
     if not n:
         return []
-    parts = [p.strip() for p in re.split(r"[、,，/]+", n) if p.strip()]
+    parts = [p.strip() for p in re.split(r"[、,，/\u3000]+", n) if p.strip()]
     if len(parts) > 1:
         return parts
     if re.search(r"\s{2,}", n):

@@ -18,6 +18,7 @@
 """
 from __future__ import annotations
 
+import glob
 import hashlib
 import json
 import os
@@ -39,7 +40,9 @@ DB_CANDIDATES = [
     "/usr/local/apps/@appdata/trim.media/database",
     "/vol1/@appdata/trim.media/database",
     "/vol2/@appdata/trim.media/database",
-]
+] + sorted(set(glob.glob("/vol*/@appdata/trim.media/database"))
+           - {"/vol1/@appdata/trim.media/database",
+              "/vol2/@appdata/trim.media/database"})
 
 # 建库字段白名单：details 里这些字段原样带回；guid/时间戳/排序由服务端重建
 _CREATE_FIELDS = (

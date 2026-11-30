@@ -39,7 +39,18 @@ chmod 755 "$DIR/scripts"/*.sh 2>/dev/null
 if [ ! -f "$DIR/data/config.json" ]; then
     /usr/bin/python3 - "$DIR/data" <<'PY'
 import json, os, sys
-candidates = ("/vol1/1000/Media", "/vol1/1000", "/vol1")
+candidates = ["/vol1/1000/Media"]
+try:
+    names = [n for n in os.listdir("/")
+             if n.lower().startswith("vol") and n[3:].isdigit()]
+    names.sort(key=lambda n: (int(n[3:]) == 0, int(n[3:]), n))
+    for name in names:
+        base = os.path.join("/", name)
+        candidates += [os.path.join(base, "1000", "Media"),
+                       os.path.join(base, "1000"), base]
+except OSError:
+    pass
+candidates = list(dict.fromkeys(candidates))
 root = ""
 for p in candidates:
     try:

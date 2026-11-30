@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import argparse
+import glob
 import os
 import re
 import shutil
@@ -22,14 +23,10 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import actor_names as an
 
-IMG_ROOTS = (
-    "/vol1/@appmeta/trim.media/img",
-    "/vol2/@appmeta/trim.media/img",
-    "/vol3/@appmeta/trim.media/img",
-    "/vol1/trim.media/img",
-    "/vol2/trim.media/img",
-    "/vol3/trim.media/img",
-    "/usr/local/apps/@appmeta/trim.media/img",
+IMG_ROOTS = tuple(
+    sorted(glob.glob("/vol*/@appmeta/trim.media/img"))
+    + sorted(glob.glob("/vol*/trim.media/img"))
+    + ["/usr/local/apps/@appmeta/trim.media/img"]
 )
 
 
@@ -46,8 +43,12 @@ NFO_NAME_RE = re.compile(r"<name>(?:<!\[CDATA\[(.*?)\]\]>|(.*?))</name>", re.S)
 
 
 def db_path() -> str:
-    for d in ("/usr/local/apps/@appdata/trim.media/database",
-              "/vol1/@appdata/trim.media/database"):
+    dirs = ["/usr/local/apps/@appdata/trim.media/database",
+            "/vol1/@appdata/trim.media/database",
+            "/vol2/@appdata/trim.media/database"]
+    dirs += [p for p in sorted(glob.glob("/vol*/@appdata/trim.media/database"))
+             if p not in dirs]
+    for d in dirs:
         p = os.path.join(d, "trimmedia.db")
         if os.path.exists(p):
             return p

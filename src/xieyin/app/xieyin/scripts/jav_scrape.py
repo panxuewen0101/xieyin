@@ -412,7 +412,12 @@ def parse_page(page):
 
     stars = []
     actor_imgs = []
-    for blk in re.findall(r'<div id="star_[^"]+".*?</div>\s*</div>', page, re.S):
+    # 每个女优是一个 <div id="star_xxx"> 块，块内结构是 <li>…</li>。
+    # 旧正则用 `</div>\s*</div>` 收尾，多女优时会把整组并成一个块，
+    # 再 re.search 就只剩第一个演员。这里按 star_ 起点切片，逐块取名字/头像。
+    for blk in re.split(r'(?=<div\s+id="star_[^"]+")', page):
+        if not re.match(r'\s*<div\s+id="star_', blk):
+            continue
         a = re.search(r'<div class="star-name"><a[^>]*title="([^"]+)"', blk)
         if a:
             stars.append(html.unescape(a.group(1)))
@@ -522,12 +527,17 @@ def xml_esc(s):
 
 def _split_actor_names(names):
     """演员名归一：源站常把多个人塞进一个字符串（"某演员 某演员"），
-    拆成独立条目，否则媒体库会把整串当成一个人，共演者永远挂不上。"""
+    拆成独立条目，否则媒体库会把整串当成一个人，共演者永远挂不上。
+
+    这里复用 actor_names.split_names 的规则（逗号/顿号/斜杠、连续空格，
+    单空格仅当每段都是已知演员名），不能无条件按空格裂开——
+    否则 "Sayaka Otoshiro" 这类西文姓名会被拆成两个假演员。"""
     out = []
     for n in (names or []):
         if not isinstance(n, str):
             continue
-        for part in re.split(r"[\s　]+", n.strip()):
+        for part in actor_names.split_names(n):
+            part = part.strip()
             if part and part not in out:
                 out.append(part)
     return out
@@ -779,6 +789,14 @@ def code_of(foldername):
     112312_786 -> 112312_786（日期型素人片，分隔符必须原样保留）
     n0502 -> n0502（Tokyo Hot）"""
     raw = str(foldername or "").strip()
+    # 发布名 / 域名前缀：kss55______cc@ROE-578、example.com@ABC-123.mp4
+    # @ 后面如果还能解析出番号，就以 @ 后为准；Movie@GROUP 这类解析不出则继续原逻辑。
+    if "@" in raw:
+        tail = raw.rsplit("@", 1)[1].strip()
+        if tail and tail != raw:
+            tail_code = code_of(tail)
+            if tail_code:
+                return tail_code
     # 日期型番号（MMDDYY-NNN / MMDDYY_NNN）：数字开头，通用规则一律识别不出。
     # 分隔符要原样返回——javbus 认下划线形态，Caribbeancom 认横线形态。
     # 前瞻而非消费字符：071516_340-C 的 -C 是尾缀，番号本身到 340 为止

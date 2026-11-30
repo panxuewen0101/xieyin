@@ -64,6 +64,42 @@ class SinkMatrixTest(unittest.TestCase):
         self.assertEqual(cmd[cmd.index("--sink") + 1], "push+export+inplace")
 
 
+class VolumeRootsTest(unittest.TestCase):
+    """存储空间不能写死 vol1/vol2；/vol3、/vol4 也要能发现。"""
+
+    def test_volume_roots_include_all_volumes(self):
+        with mock.patch.object(a.os, "listdir",
+                               return_value=["proc", "vol02", "vol1", "vol3", "vol4", "vol00"]), \
+             mock.patch.object(a.os.path, "isdir",
+                               side_effect=lambda p: p in
+                               ("/vol00", "/vol02", "/vol1", "/vol3", "/vol4")):
+            self.assertEqual(a.volume_roots(),
+                             ["/vol1", "/vol02", "/vol3", "/vol4", "/vol00"])
+
+    def test_detect_default_root_finds_vol3(self):
+        existing = {"/vol1", "/vol3", "/vol3/1000", "/vol3/1000/Media"}
+        nonempty = {"/vol3/1000"}
+        with mock.patch.object(a, "volume_roots", return_value=["/vol1", "/vol3"]), \
+             mock.patch.object(a.os.path, "isdir",
+                               side_effect=lambda p: p in existing), \
+             mock.patch.object(a.os, "listdir",
+                               side_effect=lambda p: ["x"] if p in nonempty else []):
+            self.assertEqual(a.detect_default_root(), "/vol3/1000")
+
+    def test_known_roots_lists_vol3_children(self):
+        existing = {"/vol3", "/vol3/1000", "/vol3/1000/Media", "/vol3/1000/AV"}
+        listing = {"/vol3/1000": ["Media", "AV"]}
+        with mock.patch.object(a, "volume_roots", return_value=["/vol3"]), \
+             mock.patch.object(a.os.path, "isdir",
+                               side_effect=lambda p: p in existing), \
+             mock.patch.object(a.os, "listdir",
+                               side_effect=lambda p: listing.get(p, [])):
+            paths = [x["path"] for x in a.known_roots()]
+        self.assertIn("/vol3/1000", paths)
+        self.assertIn("/vol3/1000/Media", paths)
+        self.assertIn("/vol3/1000/AV", paths)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
 

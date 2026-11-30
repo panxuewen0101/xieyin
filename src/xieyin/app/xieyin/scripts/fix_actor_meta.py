@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import argparse
+import glob
 import os
 import re
 import shutil
@@ -103,8 +104,12 @@ def replace_actor_section(text: str, names: list) -> str:
 
 
 def db_path() -> str:
-    for d in ("/usr/local/apps/@appdata/trim.media/database",
-              "/vol1/@appdata/trim.media/database"):
+    dirs = ["/usr/local/apps/@appdata/trim.media/database",
+            "/vol1/@appdata/trim.media/database",
+            "/vol2/@appdata/trim.media/database"]
+    dirs += [p for p in sorted(glob.glob("/vol*/@appdata/trim.media/database"))
+             if p not in dirs]
+    for d in dirs:
         p = os.path.join(d, "trimmedia.db")
         if os.path.exists(p):
             return p

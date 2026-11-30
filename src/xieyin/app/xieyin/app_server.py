@@ -35,7 +35,7 @@ import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "2.1.2"
+VERSION = "2.1.3"
 APP_DIR = os.path.dirname(os.path.realpath(__file__))
 DATA_DIR = os.environ.get("XIEYIN_DATA") or os.path.join(APP_DIR, "data")
 CONF_PATH = os.path.join(DATA_DIR, "config.json")
@@ -149,14 +149,42 @@ def save_conf(conf: dict) -> None:
     os.replace(tmp, CONF_PATH)
 
 
+def volume_roots() -> list[str]:
+    """枚举 /vol* 存储空间（/vol1、/vol02、/vol3、/vol4…），不再写死 vol1/vol2。"""
+    out = []
+    try:
+        names = [n for n in os.listdir("/")
+                 if re.fullmatch(r"vol\d+", n, re.I)]
+    except OSError:
+        return out
+    # vol1 优先，其余按数字；vol00（系统盘）放最后，避免默认目录选到系统卷
+    names.sort(key=lambda n: (int(n[3:]) == 0, int(n[3:]), n))
+    for name in names:
+        p = os.path.join("/", name)
+        if os.path.isdir(p):
+            out.append(p)
+    return out
+
+
+def _root_candidates() -> list[str]:
+    bases = volume_roots()
+    cands = list(DEFAULT_ROOTS)
+    # 先看各卷下的 Media / 1000，再看卷根，避免 vol1 存在就永远抢在 vol3 前面
+    cands += [os.path.join(base, "1000", "Media") for base in bases]
+    cands += [os.path.join(base, "1000") for base in bases]
+    cands += bases
+    return list(dict.fromkeys(cands))
+
+
 def detect_default_root() -> str:
-    for p in DEFAULT_ROOTS + ["/vol1/1000", "/vol2/1000", "/vol02", "/vol1"]:
+    cands = _root_candidates()
+    for p in cands:
         try:
             if os.path.isdir(p) and os.listdir(p):
                 return p
         except OSError:
             continue
-    for p in DEFAULT_ROOTS + ["/vol1/1000", "/vol1"]:
+    for p in cands:
         if os.path.isdir(p):
             return p
     return "/vol1/1000"
@@ -165,16 +193,25 @@ def detect_default_root() -> str:
 def known_roots() -> list[dict]:
     out = []
     seen = set()
-    for p in DEFAULT_ROOTS:
+
+    def add(p: str) -> None:
+        if p in seen:
+            return
         seen.add(p)
         out.append({"path": p, "exists": os.path.isdir(p)})
-    for base in ("/vol1/1000", "/vol2/1000", "/vol02"):
+
+    for p in DEFAULT_ROOTS:
+        add(p)
+    for base in volume_roots():
+        root = os.path.join(base, "1000")
+        if not os.path.isdir(root):
+            root = base
+        add(root)
         try:
-            for name in sorted(os.listdir(base))[:40]:
-                p = os.path.join(base, name)
-                if os.path.isdir(p) and p not in seen and not name.startswith("."):
-                    seen.add(p)
-                    out.append({"path": p, "exists": True})
+            for name in sorted(os.listdir(root))[:40]:
+                p = os.path.join(root, name)
+                if not name.startswith(".") and os.path.isdir(p):
+                    add(p)
         except OSError:
             pass
     return out
